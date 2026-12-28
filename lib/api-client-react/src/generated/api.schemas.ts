@@ -5,6 +5,168 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type VehicleSearchFiltersCondition =
+  (typeof VehicleSearchFiltersCondition)[keyof typeof VehicleSearchFiltersCondition];
+
+export const VehicleSearchFiltersCondition = {
+  new: "new",
+  used: "used",
+} as const;
+
+export interface VehicleSearchFilters {
+  make?: string;
+  model?: string;
+  entity?: string;
+  trim?: string;
+  year?: number;
+  year_min?: number;
+  year_max?: number;
+  price_min?: number;
+  price_max?: number;
+  mileage_max?: number;
+  condition?: VehicleSearchFiltersCondition;
+}
+
+export interface PersistedVehicle {
+  vin: string;
+  /** @nullable */
+  year: number | null;
+  /** @nullable */
+  make: string | null;
+  /** @nullable */
+  model: string | null;
+  /** @nullable */
+  trim: string | null;
+  /** @nullable */
+  condition: string | null;
+  /** @nullable */
+  price: number | null;
+  /** @nullable */
+  mileage: number | null;
+  /** @nullable */
+  dealerName: string | null;
+  /** @nullable */
+  dealerCity: string | null;
+  /** @nullable */
+  dealerState: string | null;
+  canonicalUrl: string;
+  /** @nullable */
+  sourceUrl: string | null;
+  lastSeen: string;
+}
+
+export type VehicleSearchMetadataOrdering =
+  (typeof VehicleSearchMetadataOrdering)[keyof typeof VehicleSearchMetadataOrdering];
+
+export const VehicleSearchMetadataOrdering = {
+  vin_ascending: "vin_ascending",
+} as const;
+
+export type VehicleSearchMetadataInventoryBasis =
+  (typeof VehicleSearchMetadataInventoryBasis)[keyof typeof VehicleSearchMetadataInventoryBasis];
+
+export const VehicleSearchMetadataInventoryBasis = {
+  indexed_observations: "indexed_observations",
+} as const;
+
+export interface VehicleSearchMetadata {
+  appliedFilters: VehicleSearchFilters;
+  resultCount: number;
+  limit: number;
+  hasMore: boolean;
+  /** @nullable */
+  nextCursor: string | null;
+  ordering: VehicleSearchMetadataOrdering;
+  evaluatedAt: string;
+  freshnessDays: number;
+  observationCutoff: string;
+  inventoryBasis: VehicleSearchMetadataInventoryBasis;
+  dealerAvailabilityConfirmed: boolean;
+  coverage: string;
+}
+
+export interface PersistedVehicleSearch {
+  results: PersistedVehicle[];
+  meta: VehicleSearchMetadata;
+}
+
+export type VehicleSearchErrorError = {
+  code: string;
+  message: string;
+};
+
+export interface VehicleSearchError {
+  error: VehicleSearchErrorError;
+}
+
 export interface HealthStatus {
   status: string;
 }
+
+export type SearchVehiclesParams = {
+  /**
+   * @minLength 1
+   * @maxLength 80
+   */
+  make?: string;
+  /**
+   * @minLength 1
+   * @maxLength 80
+   */
+  model?: string;
+  /**
+   * Approved slug such as m550i; make required.
+   * @maxLength 40
+   */
+  entity?: string;
+  /**
+   * @minLength 1
+   * @maxLength 80
+   */
+  trim?: string;
+  /**
+   * @minimum 1886
+   */
+  year?: number;
+  /**
+   * @minimum 1886
+   */
+  year_min?: number;
+  /**
+   * @minimum 1886
+   */
+  year_max?: number;
+  /**
+   * @minimum 0
+   * @maximum 10000000
+   */
+  price_min?: number;
+  /**
+   * @minimum 0
+   * @maximum 10000000
+   */
+  price_max?: number;
+  /**
+   * @minimum 0
+   * @maximum 10000000
+   */
+  mileage_max?: number;
+  condition?: SearchVehiclesCondition;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+  /**
+   * @maxLength 600
+   */
+  cursor?: string;
+};
+
+export type SearchVehiclesCondition =
+  (typeof SearchVehiclesCondition)[keyof typeof SearchVehiclesCondition];
+
+export const SearchVehiclesCondition = {
+  new: "new",
+  used: "used",
+} as const;

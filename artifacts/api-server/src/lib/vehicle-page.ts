@@ -1,3 +1,6 @@
+import type { DealScore } from "./deal-score";
+import { renderDealScore } from "./deal-score-view";
+
 type Listing = Record<string, unknown>;
 
 const DEFAULT_SITE_ORIGIN = "https://www.autonegotiating.com";
@@ -25,7 +28,7 @@ function toNumber(value: unknown): number | null {
 
 function formatCurrency(value: number | null): string {
   return value == null || value <= 0
-    ? "Call for price"
+    ? "Price not provided"
     : new Intl.NumberFormat("en-US", {
         style: "currency",
         currency: "USD",
@@ -37,6 +40,23 @@ function formatMileage(value: number | null): string {
   return value == null || value < 0
     ? "Mileage not provided"
     : `${Math.round(value).toLocaleString("en-US")} miles`;
+}
+
+function observationTime(value: unknown): { iso: string; display: string } | null {
+  const date = value instanceof Date ? value : typeof value === "string" || typeof value === "number" ? new Date(value) : null;
+  if (!date || !Number.isFinite(date.getTime())) return null;
+  return {
+    iso: date.toISOString(),
+    display: new Intl.DateTimeFormat("en-US", {
+      timeZone: "UTC",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+    }).format(date),
+  };
 }
 
 function absoluteHttpUrl(value: unknown): string | null {
@@ -61,7 +81,16 @@ function sourceListingUrl(listing: Listing): { url: string | null; label: string
     "listingUrl",
     "vdpUrl",
   ]);
-  if (dealerUrl) return { url: dealerUrl, label: "View original dealer listing" };
+  if (dealerUrl) {
+    let host = "";
+    try { host = new URL(dealerUrl).hostname.toLowerCase(); } catch { /* invalid URL is excluded above */ }
+    return {
+      url: dealerUrl,
+      label: host === "auto.dev" || host.endsWith(".auto.dev")
+        ? "View source listing"
+        : "View original dealer listing",
+    };
+  }
 
   // auto.dev sometimes returns its VDP as a relative path while omitting
   // clickoffUrl. Keep a useful source link rather than inventing a dealer URL.
@@ -104,7 +133,7 @@ function vehicleName(listing: Listing): string {
   return [year, make, model, trim].filter(Boolean).join(" ");
 }
 
-function getCondition(listing: Listing): { label: string; schema: string } {
+function getCondition(listing: Listing): { label: string; schema?: string } {
   const raw = text(listing.condition).toLowerCase();
   if (raw === "new") {
     return { label: "New", schema: "https://schema.org/NewCondition" };
@@ -112,7 +141,10 @@ function getCondition(listing: Listing): { label: string; schema: string } {
   if (raw === "certified" || raw === "cpo") {
     return { label: "Certified pre-owned", schema: "https://schema.org/UsedCondition" };
   }
-  return { label: "Used", schema: "https://schema.org/UsedCondition" };
+  if (raw === "used") {
+    return { label: "Used", schema: "https://schema.org/UsedCondition" };
+  }
+  return { label: "Not provided" };
 }
 
 function jsonLdForVehicle(
@@ -122,8 +154,7 @@ function jsonLdForVehicle(
   name: string,
   price: number | null,
   mileage: number | null,
-  condition: { schema: string },
-  availability: string,
+  condition: { schema?: string },
   imageUrl: string | null,
   dealer: string,
   city: string,
@@ -139,20 +170,20 @@ function jsonLdForVehicle(
         }
       : undefined;
 
-  const seller = {
+  const seller = dealer || address
+    ? {
     "@type": "AutoDealer",
-    name: dealer || "Dealer",
+    ...(dealer ? { name: dealer } : {}),
     ...(address ? { address } : {}),
-  };
+    }
+    : undefined;
 
   const offer = {
     "@type": "Offer",
     url: canonicalUrl,
-    ...(price != null && price > 0 ? { price: String(Math.round(price)) } : {}),
-    priceCurrency: "USD",
-    availability,
-    itemCondition: condition.schema,
-    seller,
+    ...(price != null && price > 0 ? { price: String(Math.round(price)), priceCurrency: "USD" } : {}),
+    ...(condition.schema ? { itemCondition: condition.schema } : {}),
+    ...(seller ? { seller } : {}),
   };
 
   const vehicle = {
@@ -172,7 +203,7 @@ function jsonLdForVehicle(
         unitCode: "SMI",
       },
     } : {}),
-    itemCondition: condition.schema,
+    ...(condition.schema ? { itemCondition: condition.schema } : {}),
     ...(imageUrl ? { image: imageUrl } : {}),
     offers: offer,
   };
@@ -184,7 +215,6 @@ function jsonLdForVehicle(
     name,
     ...(imageUrl ? { image: [imageUrl] } : {}),
     sku: vin,
-    mpn: vin,
     ...(text(listing.make) ? { brand: { "@type": "Brand", name: text(listing.make) } } : {}),
     offers: offer,
     additionalProperty: [
@@ -192,7 +222,6 @@ function jsonLdForVehicle(
       ...(mileage != null
         ? [{ "@type": "PropertyValue", name: "Mileage", value: `${Math.round(mileage)} miles` }]
         : []),
-      { "@type": "PropertyValue", name: "Availability", value: "In stock" },
     ],
   };
 
@@ -246,8 +275,11 @@ function pageShell(
     .vin{color:#8A8A84;font-size:13px;letter-spacing:.04em;margin-bottom:22px}.price{font-size:28px;font-weight:700;color:#C95E1A;margin-bottom:22px}
     dl{display:grid;grid-template-columns:1fr 1fr;gap:14px 22px;margin:0}.field dt{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8A8A84}.field dd{margin:2px 0 0;font-size:15px;color:#1A1A18}
     .dealer{border-top:1px solid #E8E8E2;margin-top:26px;padding-top:20px}.dealer h2{font-size:16px;margin:0 0 6px}.dealer p{margin:3px 0;color:#4A4A46}
+    .observation{margin:16px 0 0;color:#686862;font-size:13px;line-height:1.5}
     .source-link{display:inline-block;margin-top:22px;background:#C95E1A;color:#fff;text-decoration:none;padding:11px 16px;border-radius:8px;font-weight:600}
     .summary{padding:24px 32px;border-top:1px solid #E8E8E2}.summary h2{font-family:Georgia,serif;margin:0 0 8px;font-size:22px}.summary p{margin:0;color:#4A4A46}
+    .deal-score p+p{margin-top:10px}.deal-number strong{font-size:28px;color:#A34A12}.deal-number span{font-size:16px;color:#686862}
+    .deal-facts{margin:18px 0}.deal-criteria,.deal-disclaimer{font-size:13px;line-height:1.6}.deal-disclaimer{margin-top:14px!important;color:#686862!important}
     .not-found{max-width:680px;margin:60px auto;background:#fff;border:1px solid #E8E8E2;border-radius:14px;padding:40px}.not-found h1{font-size:32px}
     @media(max-width:720px){main{padding:20px 16px 40px}.vehicle-grid{grid-template-columns:1fr}.vehicle-info{padding:24px}.summary{padding:22px 24px}.vehicle-image,.vehicle-image img{min-height:220px}}
   </style>
@@ -260,7 +292,7 @@ ${jsonLd ? `  <script type="application/ld+json">${jsonLd}</script>` : ""}
 </html>`;
 }
 
-export function renderVehiclePage(listing: Listing, vin: string): string {
+export function renderVehiclePage(listing: Listing, vin: string, dealScore?: DealScore): string {
   const year = text(listing.year);
   const make = text(listing.make);
   const model = text(listing.model);
@@ -270,13 +302,14 @@ export function renderVehiclePage(listing: Listing, vin: string): string {
   const price = toNumber(listing.priceUnformatted) ?? toNumber(listing.price);
   const mileage = toNumber(listing.mileageUnformatted) ?? toNumber(listing.mileage);
   const condition = getCondition(listing);
-  const dealer = text(listing.dealerName) || text(listing.dealer) || "Dealer";
+  const dealer = text(listing.dealerName) || text(listing.dealer);
   const location = getLocation(listing);
   const imageUrl = getPhotoUrl(listing);
   const source = sourceListingUrl(listing);
   const canonicalUrl = `${SITE_ORIGIN}/vehicle/${encodeURIComponent(vin)}`;
-  const availability = "https://schema.org/InStock";
-  const description = `${name} listed at ${formatCurrency(price)} with ${formatMileage(mileage)} in ${[location.city, location.state].filter(Boolean).join(", ") || "the United States"}. VIN ${vin}.`;
+  const lastObserved = observationTime(listing.lastSeen);
+  const place = [location.city, location.state].filter(Boolean).join(", ");
+  const description = `Vehicle listing for ${name}${price != null && price > 0 ? ` at ${formatCurrency(price)}` : ""}${mileage != null && mileage >= 0 ? ` with ${formatMileage(mileage)}` : ""}${place ? ` in ${place}` : ""}. VIN ${vin}.`;
   const searchUrl = `/?${new URLSearchParams({ ...(make ? { make } : {}), ...(model ? { model } : {}) }).toString()}`;
   const jsonLd = jsonLdForVehicle(
     listing,
@@ -286,7 +319,6 @@ export function renderVehiclePage(listing: Listing, vin: string): string {
     price,
     mileage,
     condition,
-    availability,
     imageUrl,
     dealer,
     location.city,
@@ -316,14 +348,16 @@ export function renderVehiclePage(listing: Listing, vin: string): string {
           <div class="field"><dt>Year</dt><dd>${escapeHtml(year || "Not provided")}</dd></div>
           <div class="field"><dt>Make</dt><dd>${escapeHtml(make || "Not provided")}</dd></div>
           <div class="field"><dt>Model</dt><dd>${escapeHtml(model || "Not provided")}</dd></div>
-          <div class="field"><dt>Trim</dt><dd>${escapeHtml(trim || "Standard")}</dd></div>
+          <div class="field"><dt>Trim</dt><dd>${escapeHtml(trim || "Not provided")}</dd></div>
           <div class="field"><dt>Mileage</dt><dd>${escapeHtml(formatMileage(mileage))}</dd></div>
           <div class="field"><dt>Condition</dt><dd>${escapeHtml(condition.label)}</dd></div>
-          <div class="field"><dt>Availability</dt><dd>In stock</dd></div>
         </dl>
+        ${lastObserved
+          ? `<p class="observation">Last observed in AutoNegotiating's indexed inventory: <time datetime="${escapeHtml(lastObserved.iso)}">${escapeHtml(lastObserved.display)}</time>. Availability should be confirmed with the dealer.</p>`
+          : `<p class="observation">This listing is part of AutoNegotiating's indexed inventory. Availability should be confirmed with the dealer.</p>`}
         <div class="dealer">
           <h2>Dealer</h2>
-          <p>${escapeHtml(dealer)}</p>
+          <p>${escapeHtml(dealer || "Dealer name not provided")}</p>
           <p>${escapeHtml([location.city, location.state].filter(Boolean).join(", ") || "Location not provided")}</p>
         </div>
         ${
@@ -333,9 +367,10 @@ export function renderVehiclePage(listing: Listing, vin: string): string {
         }
       </section>
     </div>
+    ${dealScore ? renderDealScore(dealScore) : ""}
     <section class="summary">
       <h2>Vehicle details</h2>
-      <p>${escapeHtml(name)} is currently listed as ${escapeHtml(condition.label.toLowerCase())} with ${escapeHtml(formatMileage(mileage).toLowerCase())} at ${escapeHtml(dealer)} in ${escapeHtml([location.city, location.state].filter(Boolean).join(", ") || "the United States")}.</p>
+      <p>${escapeHtml(name)} was observed in AutoNegotiating's indexed inventory${price != null && price > 0 ? ` at ${escapeHtml(formatCurrency(price))}` : ""}${mileage != null && mileage >= 0 ? ` with ${escapeHtml(formatMileage(mileage).toLowerCase())}` : ""}${condition.schema ? ` in ${escapeHtml(condition.label.toLowerCase())} condition` : ""}${dealer ? ` at ${escapeHtml(dealer)}` : ""}${place ? ` in ${escapeHtml(place)}` : ""}.</p>
     </section>
   </article>
 </main>`;

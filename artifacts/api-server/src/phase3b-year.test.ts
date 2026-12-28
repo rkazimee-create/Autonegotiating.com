@@ -20,6 +20,14 @@ import {
   phase3aEntityUrl,
 } from "./lib/phase3a";
 import { modelFamilySitemapUrls } from "./lib/cars-slugs";
+import {
+  canonicalHref,
+  excludedYearCandidates,
+  jsonLdDocuments,
+  normalizeSmokeOrigin,
+  phase3bCandidateFromUrl,
+  sitemapLocations,
+} from "./lib/phase3b-year-smoke";
 
 const entity = PHASE3A_ENTITIES.find((candidate) => candidate.slug === "540i")!;
 const m550i = PHASE3A_ENTITIES.find((candidate) => candidate.slug === "m550i")!;
@@ -197,4 +205,26 @@ test("Phase 2 and Phase 3A canonical helpers remain independent of year URLs", (
   assert.equal(phase3aEntityUrl(entity), "https://www.autonegotiating.com/cars/bmw/540i");
   assert.equal(phase3bYearPath(entity, 2023), "/cars/bmw/540i/2023");
   assert.notEqual(phase3aEntityUrl(entity), `https://www.autonegotiating.com${phase3bYearPath(entity, 2023)}`);
+});
+
+test("production smoke helpers discover year URLs without accepting unrelated sitemap entries", () => {
+  const origin = normalizeSmokeOrigin("https://www.autonegotiating.com/");
+  const urls = sitemapLocations(`<?xml version="1.0"?><urlset>
+    <url><loc>https://www.autonegotiating.com/cars/bmw/540i/2023</loc></url>
+    <url><loc>https://www.autonegotiating.com/cars/bmw/540i</loc></url>
+  </urlset>`);
+  assert.equal(origin, "https://www.autonegotiating.com");
+  assert.deepEqual(phase3bCandidateFromUrl(urls[0], origin), {
+    make: "bmw", entity: "540i", year: 2023, path: "/cars/bmw/540i/2023",
+  });
+  assert.equal(phase3bCandidateFromUrl(urls[1], origin), undefined);
+  assert.equal(excludedYearCandidates(phase3bCandidateFromUrl(urls[0], origin)!, new Date("2026-01-01"))[0].year, 2022);
+  assert.throws(() => normalizeSmokeOrigin("https://www.autonegotiating.com/cars"));
+});
+
+test("production smoke helpers extract canonical metadata and JSON-LD", () => {
+  const html = renderPhase3bYearPage(candidate, [row("540i", "1C4HJXDN6LW114178")] as never[], 3);
+  assert.equal(canonicalHref(html), "https://www.autonegotiating.com/cars/bmw/540i/2023");
+  assert.equal(jsonLdDocuments(html).length, 1);
+  assert.throws(() => jsonLdDocuments('<script type="application/ld+json">{bad}</script>'));
 });

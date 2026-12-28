@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "environment": "non-production",
+  "authorization": {
+    "reference": "UNAPPROVED",
+    "expiresAt": null
+  },
+  "endpoint": {
+    "host": null,
+    "port": 5432,
+    "database": null,
+    "role": null,
+    "tlsServerName": null,
+    "certificateSha256": null,
+    "allowedAddresses": []
+  },
+  "snapshotReference": "UNCONFIRMED",
+  "credentialReference": "NOT_PROVISIONED",
+  "access": "read-only",
+  "isolation": {
+    "operatorConfirmedNonProduction": false,
+    "productionCredentialsExcluded": false,
+    "networkRestrictedToApprovedInstance": false
+  }
+}

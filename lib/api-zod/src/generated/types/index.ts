@@ -7,3 +7,14 @@
  */
 
 export * from "./healthStatus";
+export * from "./persistedVehicle";
+export * from "./persistedVehicleSearch";
+export * from "./searchVehiclesCondition";
+export * from "./searchVehiclesParams";
+export * from "./vehicleSearchError";
+export * from "./vehicleSearchErrorError";
+export * from "./vehicleSearchFilters";
+export * from "./vehicleSearchFiltersCondition";
+export * from "./vehicleSearchMetadata";
+export * from "./vehicleSearchMetadataInventoryBasis";
+export * from "./vehicleSearchMetadataOrdering";

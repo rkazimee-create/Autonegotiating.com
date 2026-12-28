@@ -13,7 +13,12 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HealthStatus } from "./api.schemas";
+import type {
+  HealthStatus,
+  PersistedVehicleSearch,
+  SearchVehiclesParams,
+  VehicleSearchError,
+} from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
 import type { ErrorType } from "../custom-fetch";
@@ -23,6 +28,112 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+/**
+ * Public read-only persisted search, with no upstream calls or live fallback.
+Text filters are case-insensitive trimmed exact identities, never fuzzy.
+Numeric ranges are inclusive. year conflicts with year_min/year_max.
+entity requires make and uses the existing curated entity registry;
+explicit model/trim must agree with that registry.
+Missing numeric facts do not satisfy constraints. Price must be positive
+when price filters are supplied; zero/negative prices are unknown.
+Known zero mileage is valid. Year bounds are 1886 through UTC current year + 2.
+Unknown/duplicate parameters, including ZIP/radius, return 400.
+Cursor is bound to normalized filters and limit, expires after 15 minutes,
+and orders by persisted VIN ascending. Inventory is not a frozen snapshot.
+
+ * @summary Search persisted observed vehicle inventory
+ */
+export const getSearchVehiclesUrl = (params?: SearchVehiclesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/search/vehicles?${stringifiedParams}`
+    : `/api/search/vehicles`;
+};
+
+export const searchVehicles = async (
+  params?: SearchVehiclesParams,
+  options?: RequestInit,
+): Promise<PersistedVehicleSearch> => {
+  return customFetch<PersistedVehicleSearch>(getSearchVehiclesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getSearchVehiclesQueryKey = (params?: SearchVehiclesParams) => {
+  return [`/api/search/vehicles`, ...(params ? [params] : [])] as const;
+};
+
+export const getSearchVehiclesQueryOptions = <
+  TData = Awaited<ReturnType<typeof searchVehicles>>,
+  TError = ErrorType<VehicleSearchError>,
+>(
+  params?: SearchVehiclesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof searchVehicles>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getSearchVehiclesQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof searchVehicles>>> = ({
+    signal,
+  }) => searchVehicles(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof searchVehicles>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type SearchVehiclesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof searchVehicles>>
+>;
+export type SearchVehiclesQueryError = ErrorType<VehicleSearchError>;
+
+/**
+ * @summary Search persisted observed vehicle inventory
+ */
+
+export function useSearchVehicles<
+  TData = Awaited<ReturnType<typeof searchVehicles>>,
+  TError = ErrorType<VehicleSearchError>,
+>(
+  params?: SearchVehiclesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof searchVehicles>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getSearchVehiclesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * Returns server health status

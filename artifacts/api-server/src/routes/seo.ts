@@ -53,6 +53,13 @@ function escapeHtml(value: unknown): string {
     .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+function numericField(value: unknown): number | null {
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  if (typeof value === "string" && !value.trim()) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
 function xmlDocument(content: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>${content}`;
 }
@@ -268,9 +275,29 @@ router.get("/cars/:make/:model", async (req, res): Promise<void> => {
       res.status(404).type("text").send("Inventory directory page not found");
       return;
     }
-    const links = vehicles.map((vehicle) => `<li><a href="${escapeHtml(`${ORIGIN}/vehicle/${encodeURIComponent(vehicle.vin)}`)}">${
-      escapeHtml([vehicle.year, vehicle.make, vehicle.model, vehicle.trim].filter(Boolean).join(" "))
-    }</a>${vehicle.dealerName ? ` <small>${escapeHtml(vehicle.dealerName)}</small>` : ""}</li>`).join("");
+    const links = vehicles.map((listing) => {
+      const label = [listing.year, listing.make, listing.model, listing.trim]
+        .filter((value) => value != null && String(value).trim() !== "")
+        .join(" ");
+      const facts: string[] = [];
+      const price = numericField(listing.price);
+      if (price !== null && price > 0) {
+        facts.push(`Price: ${price.toLocaleString("en-US", {
+          style: "currency", currency: "USD", maximumFractionDigits: 2,
+        })}`);
+      }
+      const mileage = numericField(listing.mileage);
+      if (mileage !== null && mileage >= 0) {
+        facts.push(`Mileage: ${mileage.toLocaleString("en-US")} miles`);
+      }
+      const dealer = [listing.dealerName, listing.dealerCity, listing.dealerState]
+        .filter((value) => value != null && String(value).trim() !== "")
+        .map(String);
+      if (dealer.length) facts.push(dealer.join(", "));
+      const href = `${ORIGIN}/vehicle/${encodeURIComponent(listing.vin)}`;
+      return `<li><a href="${escapeHtml(href)}">${escapeHtml(label || `${group.make} ${group.model}`)}</a>` +
+        (facts.length ? ` <small>${facts.map(escapeHtml).join(" · ")}</small>` : "") + `</li>`;
+    }).join("");
     const pagination = [
       page > 1 ? `<a href="${escapeHtml(`${base}?page=${page - 1}`)}">Previous</a>` : "",
       vehicles.length === CARS_PAGE_SIZE ? ` <a href="${escapeHtml(`${base}?page=${page + 1}`)}">Next</a>` : "",
@@ -281,7 +308,9 @@ router.get("/cars/:make/:model", async (req, res): Promise<void> => {
       `Active ${group.make} ${group.model} vehicle listings.`,
       `${ORIGIN}${base}${page > 1 ? `?page=${page}` : ""}`,
       `<nav><a href="${ORIGIN}/cars">All active cars</a></nav><h1>${escapeHtml(`${group.make} ${group.model}`)}</h1>` +
-      `<p>Active vehicle listings${page > 1 ? ` · page ${page}` : ""}</p><ul>${links || "<li>No active vehicle listings found.</li>"}</ul>` +
+      `<p>Active vehicle listings${page > 1 ? ` · page ${page}` : ""}</p>` +
+      `<p>Listings shown are part of AutoNegotiating's indexed inventory and reflect vehicles we have observed. Availability can change; please confirm with the dealer.</p>` +
+      `<ul>${links || "<li>No active vehicle listings found.</li>"}</ul>` +
       (relatedEntities.length ? `<section><h2>Available ${escapeHtml(`${group.make} ${group.model}`)} models</h2><ul>${relatedEntities.map((entity) =>
         `<li><a href="${escapeHtml(phase3aEntityUrl(entity))}">${escapeHtml(entity.name)}</a></li>`).join("")}</ul></section>` : "") +
       (pagination ? `<nav aria-label="Pagination">${pagination}</nav>` : "")));

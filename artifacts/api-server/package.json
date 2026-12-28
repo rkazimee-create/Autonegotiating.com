@@ -11,6 +11,10 @@
     "test:indexnow": "pnpm run build && node --test ./dist/indexnow.test.mjs",
     "test:phase3a": "pnpm run build && node --test ./dist/phase3a.test.mjs",
     "test:phase3b": "pnpm run build && node --test ./dist/phase3b-year.test.mjs",
+    "smoke:phase3b": "pnpm run build && node --enable-source-maps ./dist/phase3b-year-smoke.mjs",
+    "test:seo-safety": "pnpm run build && node --test ./dist/seo-read-safety.test.mjs ./dist/persisted-vehicle-page.test.mjs",
+    "test:persisted-search": "pnpm run build && node --import ../../scripts/offline-network-guard.mjs --test ./dist/persisted-search.test.mjs",
+    "test:deal-score": "pnpm run build && node --import ../../scripts/offline-network-guard.mjs --test ./dist/deal-score.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
