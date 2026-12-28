@@ -8,6 +8,132 @@
 import * as zod from "zod";
 
 /**
+ * Public read-only persisted search, with no upstream calls or live fallback.
+Text filters are case-insensitive trimmed exact identities, never fuzzy.
+Numeric ranges are inclusive. year conflicts with year_min/year_max.
+entity requires make and uses the existing curated entity registry;
+explicit model/trim must agree with that registry.
+Missing numeric facts do not satisfy constraints. Price must be positive
+when price filters are supplied; zero/negative prices are unknown.
+Known zero mileage is valid. Year bounds are 1886 through UTC current year + 2.
+Unknown/duplicate parameters, including ZIP/radius, return 400.
+Cursor is bound to normalized filters and limit, expires after 15 minutes,
+and orders by persisted VIN ascending. Inventory is not a frozen snapshot.
+
+ * @summary Search persisted observed vehicle inventory
+ */
+export const searchVehiclesQueryMakeMax = 80;
+
+export const searchVehiclesQueryModelMax = 80;
+
+export const searchVehiclesQueryEntityMax = 40;
+
+export const searchVehiclesQueryTrimMax = 80;
+
+export const searchVehiclesQueryYearMin = 1886;
+
+export const searchVehiclesQueryYearMinMin = 1886;
+
+export const searchVehiclesQueryYearMaxMin = 1886;
+
+export const searchVehiclesQueryPriceMinMin = 0;
+export const searchVehiclesQueryPriceMinMax = 10000000;
+
+export const searchVehiclesQueryPriceMaxMin = 0;
+export const searchVehiclesQueryPriceMaxMax = 10000000;
+
+export const searchVehiclesQueryMileageMaxMin = 0;
+export const searchVehiclesQueryMileageMaxMax = 10000000;
+
+export const searchVehiclesQueryLimitDefault = 20;
+export const searchVehiclesQueryLimitMax = 50;
+
+export const searchVehiclesQueryCursorMax = 600;
+
+export const SearchVehiclesQueryParams = zod.object({
+  make: zod.coerce.string().min(1).max(searchVehiclesQueryMakeMax).optional(),
+  model: zod.coerce.string().min(1).max(searchVehiclesQueryModelMax).optional(),
+  entity: zod.coerce
+    .string()
+    .max(searchVehiclesQueryEntityMax)
+    .optional()
+    .describe("Approved slug such as m550i; make required."),
+  trim: zod.coerce.string().min(1).max(searchVehiclesQueryTrimMax).optional(),
+  year: zod.coerce.number().min(searchVehiclesQueryYearMin).optional(),
+  year_min: zod.coerce.number().min(searchVehiclesQueryYearMinMin).optional(),
+  year_max: zod.coerce.number().min(searchVehiclesQueryYearMaxMin).optional(),
+  price_min: zod.coerce
+    .number()
+    .min(searchVehiclesQueryPriceMinMin)
+    .max(searchVehiclesQueryPriceMinMax)
+    .optional(),
+  price_max: zod.coerce
+    .number()
+    .min(searchVehiclesQueryPriceMaxMin)
+    .max(searchVehiclesQueryPriceMaxMax)
+    .optional(),
+  mileage_max: zod.coerce
+    .number()
+    .min(searchVehiclesQueryMileageMaxMin)
+    .max(searchVehiclesQueryMileageMaxMax)
+    .optional(),
+  condition: zod.enum(["new", "used"]).optional(),
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(searchVehiclesQueryLimitMax)
+    .default(searchVehiclesQueryLimitDefault),
+  cursor: zod.coerce.string().max(searchVehiclesQueryCursorMax).optional(),
+});
+
+export const SearchVehiclesResponse = zod.object({
+  results: zod.array(
+    zod.object({
+      vin: zod.string(),
+      year: zod.number().nullable(),
+      make: zod.string().nullable(),
+      model: zod.string().nullable(),
+      trim: zod.string().nullable(),
+      condition: zod.string().nullable(),
+      price: zod.number().nullable(),
+      mileage: zod.number().nullable(),
+      dealerName: zod.string().nullable(),
+      dealerCity: zod.string().nullable(),
+      dealerState: zod.string().nullable(),
+      canonicalUrl: zod.string(),
+      sourceUrl: zod.string().nullable(),
+      lastSeen: zod.coerce.date(),
+    }),
+  ),
+  meta: zod.object({
+    appliedFilters: zod.object({
+      make: zod.string().optional(),
+      model: zod.string().optional(),
+      entity: zod.string().optional(),
+      trim: zod.string().optional(),
+      year: zod.number().optional(),
+      year_min: zod.number().optional(),
+      year_max: zod.number().optional(),
+      price_min: zod.number().optional(),
+      price_max: zod.number().optional(),
+      mileage_max: zod.number().optional(),
+      condition: zod.enum(["new", "used"]).optional(),
+    }),
+    resultCount: zod.number(),
+    limit: zod.number(),
+    hasMore: zod.boolean(),
+    nextCursor: zod.string().nullable(),
+    ordering: zod.enum(["vin_ascending"]),
+    evaluatedAt: zod.coerce.date(),
+    freshnessDays: zod.number(),
+    observationCutoff: zod.coerce.date(),
+    inventoryBasis: zod.enum(["indexed_observations"]),
+    dealerAvailabilityConfirmed: zod.literal(false),
+    coverage: zod.string(),
+  }),
+});
+
+/**
  * Returns server health status
  * @summary Health check
  */

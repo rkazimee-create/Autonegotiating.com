@@ -11,6 +11,58 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /search/vehicles:
+    get:
+      operationId: searchVehicles
+      tags: [persisted-search]
+      summary: Search persisted observed vehicle inventory
+      description: |
+        Public read-only persisted search, with no upstream calls or live fallback.
+        Text filters are case-insensitive trimmed exact identities, never fuzzy.
+        Numeric ranges are inclusive. year conflicts with year_min/year_max.
+        entity requires make and uses the existing curated entity registry;
+        explicit model/trim must agree with that registry.
+        Missing numeric facts do not satisfy constraints. Price must be positive
+        when price filters are supplied; zero/negative prices are unknown.
+        Known zero mileage is valid. Year bounds are 1886 through UTC current year + 2.
+        Unknown/duplicate parameters, including ZIP/radius, return 400.
+        Cursor is bound to normalized filters and limit, expires after 15 minutes,
+        and orders by persisted VIN ascending. Inventory is not a frozen snapshot.
+      parameters:
+        - {name: make, in: query, schema: {type: string, minLength: 1, maxLength: 80}}
+        - {name: model, in: query, schema: {type: string, minLength: 1, maxLength: 80}}
+        - {name: entity, in: query, schema: {type: string, maxLength: 40}, description: "Approved slug such as m550i; make required."}
+        - {name: trim, in: query, schema: {type: string, minLength: 1, maxLength: 80}}
+        - {name: year, in: query, schema: {type: integer, minimum: 1886}}
+        - {name: year_min, in: query, schema: {type: integer, minimum: 1886}}
+        - {name: year_max, in: query, schema: {type: integer, minimum: 1886}}
+        - {name: price_min, in: query, schema: {type: number, minimum: 0, maximum: 10000000}}
+        - {name: price_max, in: query, schema: {type: number, minimum: 0, maximum: 10000000}}
+        - {name: mileage_max, in: query, schema: {type: integer, minimum: 0, maximum: 10000000}}
+        - {name: condition, in: query, schema: {type: string, enum: [new, used]}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+        - {name: cursor, in: query, schema: {type: string, maxLength: 600}}
+      responses:
+        "200":
+          description: A bounded page of persisted observations
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PersistedVehicleSearch"}
+        "400":
+          description: Malformed, conflicting or unsupported filters/cursor
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VehicleSearchError"}
+        "429":
+          description: In-process rate limit exceeded; Retry-After header provided
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VehicleSearchError"}
+        "503":
+          description: Capacity, timeout or database failure; no live fallback
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VehicleSearchError"}
   /healthz:
     get:
       operationId: healthCheck
@@ -26,6 +78,74 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    VehicleSearchFilters:
+      type: object
+      additionalProperties: false
+      properties:
+        make: {type: string}
+        model: {type: string}
+        entity: {type: string}
+        trim: {type: string}
+        year: {type: integer}
+        year_min: {type: integer}
+        year_max: {type: integer}
+        price_min: {type: number}
+        price_max: {type: number}
+        mileage_max: {type: integer}
+        condition: {type: string, enum: [new, used]}
+    PersistedVehicle:
+      type: object
+      additionalProperties: false
+      required: [vin, year, make, model, trim, condition, price, mileage, dealerName, dealerCity, dealerState, canonicalUrl, sourceUrl, lastSeen]
+      properties:
+        vin: {type: string}
+        year: {type: [integer, "null"]}
+        make: {type: [string, "null"]}
+        model: {type: [string, "null"]}
+        trim: {type: [string, "null"]}
+        condition: {type: [string, "null"]}
+        price: {type: [number, "null"]}
+        mileage: {type: [integer, "null"]}
+        dealerName: {type: [string, "null"]}
+        dealerCity: {type: [string, "null"]}
+        dealerState: {type: [string, "null"]}
+        canonicalUrl: {type: string}
+        sourceUrl: {type: [string, "null"]}
+        lastSeen: {type: string, format: date-time}
+    VehicleSearchMetadata:
+      type: object
+      required: [appliedFilters, resultCount, limit, hasMore, nextCursor, ordering, evaluatedAt, freshnessDays, observationCutoff, inventoryBasis, dealerAvailabilityConfirmed, coverage]
+      properties:
+        appliedFilters: {$ref: "#/components/schemas/VehicleSearchFilters"}
+        resultCount: {type: integer}
+        limit: {type: integer}
+        hasMore: {type: boolean}
+        nextCursor: {type: [string, "null"]}
+        ordering: {type: string, enum: [vin_ascending]}
+        evaluatedAt: {type: string, format: date-time}
+        freshnessDays: {type: integer}
+        observationCutoff: {type: string, format: date-time}
+        inventoryBasis: {type: string, enum: [indexed_observations]}
+        dealerAvailabilityConfirmed: {type: boolean, enum: [false]}
+        coverage: {type: string}
+    PersistedVehicleSearch:
+      type: object
+      required: [results, meta]
+      properties:
+        results:
+          type: array
+          items: {$ref: "#/components/schemas/PersistedVehicle"}
+        meta: {$ref: "#/components/schemas/VehicleSearchMetadata"}
+    VehicleSearchError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
     HealthStatus:
       type: object
       properties:

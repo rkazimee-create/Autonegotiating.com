@@ -16,6 +16,7 @@ import { INVENTORY_FRESHNESS_DAYS, qualifiedInventoryWhere } from "./inventory-q
 export const PHASE3B_YEAR_MIN_VEHICLES = 3;
 export const PHASE3B_STAT_MIN_OBSERVATIONS = 3;
 export const PHASE3B_MIN_YEAR = 1886;
+export const PHASE3B_MAX_YEAR_OFFSET = 2;
 export const PHASE3B_YEAR_PAGE_SIZE = PHASE3A_PAGE_SIZE;
 
 export type Phase3bYearEntity = { entity: Phase3Entity; year: number };
@@ -52,7 +53,7 @@ export function isSupportedPhase3bYear(value: unknown, now = new Date()): value 
 }
 export function isSupportedPhase3bYearNumber(value: unknown, now = new Date()): value is number {
   return typeof value === "number" && Number.isInteger(value) &&
-    value >= PHASE3B_MIN_YEAR && value <= now.getUTCFullYear() + 2;
+    value >= PHASE3B_MIN_YEAR && value <= now.getUTCFullYear() + PHASE3B_MAX_YEAR_OFFSET;
 }
 export function phase3bYearEntity(
   make: string,
@@ -133,7 +134,7 @@ export async function qualifiedPhase3bYearStates(): Promise<Map<string, boolean>
     year: activeInventory.year, count: sql<number>`count(*)`,
   }).from(activeInventory).where(and(
     qualifiedInventoryWhere(cutoff()),
-    sql`${activeInventory.year} between ${PHASE3B_MIN_YEAR} and ${new Date().getUTCFullYear() + 2}`,
+    sql`${activeInventory.year} between ${PHASE3B_MIN_YEAR} and ${new Date().getUTCFullYear() + PHASE3B_MAX_YEAR_OFFSET}`,
     or(...mappings.map((mapping) => and(
       sql`${normalizedMake} = ${mapping.make}`,
       sql`${normalizedModel} = ${mapping.model}`,
